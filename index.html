@@ -1,0 +1,32 @@
+<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ADC0804 转换实验室</title>
+<style>body{font:17px/1.7 system-ui;background:#091827;color:#eaf3ff;max-width:850px;margin:5vh auto;padding:16px}small,output{color:#66ecd0}article{border-radius:16px;background:#152c43;padding:22px}button,select,input{font:inherit;padding:8px;margin:4px;border:none;border-radius:8px;background:#beece6}button{cursor:pointer}input{width:110px}input[type=range],textarea{width:96%;accent-color:#62e8ce}b{display:inline-block;width:11%;text-align:center;background:#273e53;font:clamp(22px,6vw,42px) monospace;margin:0.6%;padding:12px 0;border-radius:7px}.on{background:#137867}textarea{background:#0e2237;color:white;padding:10px}pre{white-space:pre-wrap}h1{margin:8px 0}</style>
+<small>CONVERTER LAB　 /　 08 BIT</small><h1>ADC0804 逐次逼近</h1>
+<label>差分输入 V <input id="v" type=number min=0 max=5 step=any value=2.5></label>
+<label>满量程 <select id="span"><option>5</option><option>2.56</option></select> V</label>
+<input type=range aria-label="输入电压" min=0 max=5 step=0.001 value=2.5>
+<article><div></div><p></p><button id="go">逐位播放</button><button id="next">单步</button><button id="end">最终值</button><br><output></output></article>
+<h2>比对采样记录</h2>每行填写输入电压和十进制读数，用英文逗号分隔。默认是演示数据。<br>
+<select id="mode"><option value=8>完整八位</option><option value=5>高五位右对齐</option></select><button id="example">载入示例</button><button id="compare">严格比对</button>
+<textarea rows=4 aria-label="采样记录"></textarea><pre></pre>
+<script src="adc.js"></script><script>
+const $=s=>document.querySelector(s),v=$('#v'),slider=$('input[type=range]'),span=$('#span'),mode=$('#mode');
+let n=7,timer;
+function stop(){clearInterval(timer);timer=null;$('#go').textContent='逐位播放'}
+function show(){
+ if(v.value===''||+v.value<0||+v.value>+span.value){$('div').textContent='请检查电压范围';$('p').textContent=$('output').textContent='';return}
+ const a=convert(+v.value,+span.value),s=a.steps[n];
+ $('div').innerHTML=[...s.code.toString(2).padStart(8,'0')].map((x,j)=>'<b class="'+(x==='1'?'on':'')+'">'+(j>n?'·':x)+'</b>').join('');
+ $('p').textContent='DB'+s.bit+' · 试码 '+s.trial+' · 阈值 '+s.threshold.toFixed(5)+' V · '+(s.keep?'保留':'清零');
+ $('output').textContent=n<7?'已判断 '+(n+1)+' / 8 位':'完整码 '+a.code+' · 重建 '+a.estimate.toFixed(5)+' V · 高五位 '+a.group+' 对应约 '+a.low.toFixed(5)+' 至 '+a.high.toFixed(5)+' V';
+}
+function finish(){stop();n=7;show()}
+v.oninput=()=>{slider.value=v.value;finish()};
+slider.oninput=()=>{v.value=slider.value;finish()};
+span.onchange=()=>{slider.max=v.max=span.value;v.value=slider.value;$('pre').textContent='';finish()};
+$('#go').onclick=()=>{if(timer)return stop();n=0;show();$('#go').textContent='暂停';timer=setInterval(()=>{n++;show();if(n===7)stop()},850)};
+$('#next').onclick=()=>{stop();n=(n+1)%8;show()};$('#end').onclick=finish;
+$('#example').onclick=()=>{$('textarea').value=[0,+span.value/2,+span.value].map((x,i)=>x+','+(mode.value==='8'?[0,128,255]:[0,16,31])[i]).join('\n');$('pre').textContent='示例数据'};
+mode.onchange=$('textarea').oninput=()=>{$('pre').textContent='待比对'};
+$('#compare').onclick=()=>{try{$('pre').textContent=check($('textarea').value,+span.value,mode.value).map((r,i)=>(i+1)+'　'+(r.pass?'匹配':'偏差')+'　期望 '+r.expected+'　读数 '+r.actual).join('\n')}catch(e){$('pre').textContent=e.message}};
+show();$('#example').onclick();
+</script></html>
