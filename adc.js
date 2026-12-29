@@ -10,7 +10,7 @@ function convert(v,span=5){
   steps.push({bit,trial,threshold,keep,code});
  }
  const group=code>>3,base=group*8;
- return {code,lsb,group,steps,low:Math.max(0,(base-0.5)*lsb),high:Math.min(span,(base+7.5)*lsb),estimate:code*lsb};
+ return {code,lsb,group,steps,low:Math.max(0,(base-0.5)*lsb),high:group===31?span:(base+7.5)*lsb,estimate:code*lsb};
 }
 function check(text,span,mode,tolerance=0){
  if(!['8','5'].includes(mode)||!Number.isInteger(tolerance)||tolerance<0)throw Error('参数无效');

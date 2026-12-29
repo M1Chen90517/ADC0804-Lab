@@ -1,0 +1,65 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADC0804 · 量化误差</title>
+<style>
+*{box-sizing:border-box}body{background:#091827;color:#eaf3ff;font:16px/1.65 system-ui;max-width:1050px;padding:0 4%;margin:22px auto}header,nav,.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}h1,h2,p{margin:0}h1{font-size:25px}h2{font-size:17px}
+nav{justify-content:start;margin:18px 0}a,.teal{color:#7be5d1}.amber{color:#ffc077}button,select{background:#213956;color:inherit;font:inherit;padding:7px 11px;border:1px solid #465f77;border-radius:7px;cursor:pointer}button:hover{border-color:#7be5d1}
+article,section{background:#13283e;padding:18px;border-radius:14px;margin:14px 0}svg{width:100%;display:block}svg text{fill:#c5d3e6;font:15px monospace}input{width:100%;accent-color:#84ebdc}section{flex:1;min-width:232px}strong{font:600 23px/1.6 Consolas,monospace;display:block}small,p{color:#bdcfe5}#input{font:22px monospace}footer{margin:14px 0}
+@media(max-width:620px){section{margin:0;min-width:100%}article{padding:9px}h1{font-size:21px}svg text{font-size:22px}button{padding:6px}nav{gap:7px}body{font-size:14px}}
+</style>
+<header><h1>读高五位，损失多少信息？</h1><a href="index.html">返回逐次逼近 ↗</a></header>
+<nav><label>跨度 <select id="span"><option>5</option><option>2.56</option></select> V</label><button id="zero">零点</button><button id="half">半量程</button><button id="max">满量程</button><button id="csv">导出误差 CSV ↓</button></nav>
+<article><div class="row"><h2>重建电压 − 输入电压</h2><span id="input"></span></div>
+<p><span class="teal">━ 8 位码中心</span>　<span class="amber">━ 高五位区间中点</span>　单位为 1 LSB</p>
+<svg id="plot" role="img" aria-label="量化误差局部曲线" viewBox="0 0 840 310"></svg>
+<label>输入电压 · 全量程游标<input id="pos" type="range" min="0" max="4096" step="1" value="2048"></label>
+<p id="window"></p></article>
+<div class="row"><section><h2 class="teal">完整 8 位</h2><strong id="code"></strong><p id="exact"></p><p id="rms8"></p></section>
+<section><h2 class="amber">只读 DB7…DB3</h2><strong id="group"></strong><p id="approx"></p><p id="rms5"></p></section></div>
+<footer><p id="range"></p>试试满量程。最高码为 255，按 255 × Δ 重建时，结果比输入低一个步长。高五位采用本组有效输入范围的中点估算，不能据此恢复实际低三位。</footer>
+<script src="adc.js"></script><script src="error.js"></script>
+<script>
+const byId=id=>document.getElementById(id);
+let sweep;
+const v=x=>x.toFixed(5)+' V',mv=x=>(x*1000).toFixed(3)+' mV';
+function draw(){
+  const idx=+byId('pos').value, {rows,rms8,rms5}=sweep, a=rows[idx],d=a.lsb;
+  const start=Math.min(3584,Math.max(0,idx-256)),end=start+512;
+  const x=i=>50+(i-start)*740/512,y=value=>140-value*25;
+  let svg='';
+  for(const n of [-4,-2,0,2,4]){
+    svg+='<path stroke="'+(n===0?'#728ba4':'#2c445c')+'" d="M50 '+y(n)+'H790"/><text x="37" y="'+(y(n)+6)+'" text-anchor="end">'+n+'</text>';
+  }
+  for(let i=start;i<=end;i+=128){
+    svg+='<text x="'+x(i)+'" y="284" text-anchor="middle">'+rows[i].input.toFixed(3)+'V</text>';
+  }
+  for(const [key,color] of [['error5','#ffc077'],['error8','#7be5d1']]){
+    const pts=[];
+    for(let i=start;i<=end;i++){
+      if(i>start&&rows[i][key]-rows[i-1][key]>d/2)pts.push(x(i)+','+y(rows[i-1][key]/d-1/16));
+      pts.push(x(i)+','+y(rows[i][key]/d));
+    }
+    svg+='<polyline fill="none" stroke-width="2" stroke="'+color+'" points="'+pts.join(' ')+'"/>';
+    svg+='<circle fill="'+color+'" cx="'+x(idx)+'" cy="'+y(a[key]/d)+'" r="5"/>';
+  }
+  byId('plot').innerHTML=svg+'<path d="M'+x(idx)+' 9V260" stroke="white" stroke-dasharray="4 5"/>';
+  byId('input').textContent=v(a.input);
+  byId('window').textContent='局部放大 32 个步长。每个步长 Δ 为 '+mv(d)+'，游标每次移动 Δ/16。';
+  byId('code').textContent=a.code.toString(2).padStart(8,'0')+' · '+a.code;
+  byId('group').textContent=a.group.toString(2).padStart(5,'0')+' · '+a.group;
+  byId('exact').textContent=v(a.estimate)+'，误差 '+mv(a.error8);
+  byId('approx').textContent=v(a.midpoint)+'，误差 '+mv(a.error5);
+  byId('range').textContent='只读高五位时，可能的完整码为 '+a.group*8+' 到 '+(a.group*8+7)+'，对应输入约为 ['+v(a.low)+', '+v(a.high)+(a.group===31?']':')')+'。';
+  for(const [id,value] of [['rms8',rms8],['rms5',rms5]])byId(id).textContent='全量程均方根误差 '+mv(value);
+}
+function reset(){sweep=Quant.sweep(+byId('span').value);draw()}
+byId('span').onchange=reset;byId('pos').oninput=draw;
+for(const [id,n] of [['zero',0],['half',2048],['max',4096]])byId(id).onclick=()=>{byId('pos').value=n;draw()};
+byId('csv').onclick=()=>{
+  const lines=['input_V,code8,code5,estimate8_V,midpoint5_V,error8_V,error5_V'];
+  for(const a of sweep.rows)lines.push([a.input,a.code,a.group,a.estimate,a.midpoint,a.error8,a.error5].join(','));
+  const link=document.createElement('a');link.download='adc-error.csv';
+  link.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+reset();
+</script></html>
