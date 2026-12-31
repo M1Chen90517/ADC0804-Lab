@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>两点校准能修正多少误差？ · ADC0804 / 8 BIT</title>
+<style>
+*{box-sizing:border-box}
+body{background:#0d202b;color:#eef4ef;margin:0 auto;padding:26px 5%;max-width:1080px;font:16px/1.65 "Microsoft YaHei",system-ui,sans-serif}
+nav,.bar{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+nav{justify-content:space-between;border-bottom:1px solid #445562;padding-bottom:14px}
+a,output,.mint{color:#7aecd1}
+nav,output,table,code{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.3;margin:26px 0 8px}
+p{color:#bfd0d8;margin:6px 0 16px}
+button,input,select,textarea{color:inherit;background:#193341;border:1px solid #537182;border-radius:5px;padding:7px 12px;font:inherit}
+button,select{cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#7aecd1;color:#091927}
+:focus-visible{outline:3px solid #ffc470}
+section{background:#081820;border-block:1px solid #47626d;padding:16px;margin:20px 0}
+output{display:block;font-size:18px;overflow-wrap:anywhere}
+.amber,[role=alert]{color:#ffbc75}
+svg{width:100%;display:block}
+table{width:100%;border-collapse:collapse;text-align:right}
+td,th{padding:7px 9px;border-bottom:1px solid #29424d;white-space:nowrap}
+th{color:#a6c4ce;font-weight:400}
+.scroll{overflow:auto}
+small{display:block;color:#b1c4cc;margin:20px 0}
+@media(max-width:600px){body{padding:14px}section{padding:10px}button,select{padding:7px}td,th{padding:6px}output{font-size:16px}}
+</style>
+<nav><b>ADC0804 / 8 BIT</b><a href="index.html">返回主实验 ↗</a></nav>
+<h1>两点校准能修正多少误差？</h1>
+<p>首尾两行定直线，中间各行独立验证。看同一批读数在校准前后离参考值有多远。</p>
+<section aria-live="polite">
+<output id="metric"></output><p id="fit"></p>
+<div id="bars" hidden class="scroll"><table>
+<thead><tr><th>参考 V</th><th>码值</th><th class="amber">原始 mV</th><th class="mint">校准 mV</th><th>零线居中</th></tr></thead>
+<tbody id="table"></tbody></table></div>
+<div id="err" role="alert"></div></section>
+<div class="bar"><label>跨度 <select id="span"><option>5</option><option>2.56</option></select> V</label>
+<button id="sample">增益偏差示例</button><button id="bad">锚点偏差示例</button></div>
+<label for="raw">参考电压（V），八位原码 · 每行一组</label>
+<textarea style="width:100%;font:17px/1.5 Consolas,monospace" id="raw" rows="6" spellcheck="false"></textarea>
+<small>误差 = 估计值 − 参考值。橙、绿条共用最大绝对误差作刻度。原始估计按跨度 ÷ 256 换算。示例均为合成数据，五位截断数据不能直接使用。</small>
+<script src="calibrate.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+function draw(){
+  $('bars').hidden=true;
+  for(const id of ['metric','fit','table','err']) $(id).textContent='';
+  try{
+    const a=calibrate($('raw').value,+$('span').value);
+    const rows=a.data.slice(1,-1);
+    const peak=Math.max(1,...rows.flatMap(r=>[Math.abs(r.before),Math.abs(r.after)]));
+    $('metric').textContent='验证点 RMS　'+a.before.toFixed(2)+' → '+a.after.toFixed(2)+' mV　'+(Math.abs(a.before-a.after)<1e-8?'相同':a.before>a.after?'减小':'增大');
+    $('fit').textContent='估算电压 (mV) = '+(a.gain*1000).toFixed(4)+' × 码值 '+(a.offset<0?'− ':'+ ')+Math.abs(a.offset*1000).toFixed(3);
+    function bar(v,c){
+      return '<div style="height:6px;margin:3px 0;background:'+c+';width:'+Math.abs(50*v/peak)+'%;margin-left:'+Math.min(50,50+50*v/peak)+'%"></div>';
+    }
+    $('table').innerHTML=rows.map(r=>'<tr><td>'+r.v+'</td><td>'+r.code+'</td><td>'+r.before.toFixed(2)+'</td><td>'+r.after.toFixed(2)+'</td><td style="min-width:120px;background:linear-gradient(90deg,transparent 49.7%,#789 50%,transparent 50.3%)">'+bar(r.before,'#ffbc75')+bar(r.after,'#7aecd1')+'</td></tr>').join('');
+    $('bars').hidden=false;
+  }catch(e){ $('err').textContent=e.message; }
+}
+function sample(bad){
+  $('span').value='5';
+  $('raw').value=bad?'0.5,21\n1,51\n2,102\n3,154\n4,205\n4.5,227':'0.5,30\n1,56\n2,108\n3,159\n4,211\n4.5,237';
+  draw();
+}
+$('raw').oninput=draw;$('span').onchange=draw;
+$('sample').onclick=()=>sample(false);$('bad').onclick=()=>sample(true);sample(false);
+</script>
+</html>
