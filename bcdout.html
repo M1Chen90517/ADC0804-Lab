@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ADC0804 双位 BCD 显示与进位 · 0804 / DISPLAY BUS</title>
+<style>
+*{box-sizing:border-box}
+body{background:#0d202b;color:#eef4ef;margin:0 auto;padding:26px 5%;max-width:1080px;font:16px/1.65 "Microsoft YaHei",system-ui,sans-serif}
+nav,.bar{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+nav{justify-content:space-between;border-bottom:1px solid #445562;padding-bottom:14px}
+a,output,.mint{color:#7aecd1}
+nav,output,table,code{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.3;margin:26px 0 8px}
+p{color:#bfd0d8;margin:6px 0 16px}
+button,input,select,textarea{color:inherit;background:#193341;border:1px solid #537182;border-radius:5px;padding:7px 12px;font:inherit}
+button,select{cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#7aecd1;color:#091927}
+:focus-visible{outline:3px solid #ffc470}
+section{background:#081820;border-block:1px solid #47626d;padding:16px;margin:20px 0}
+output{display:block;font-size:18px;overflow-wrap:anywhere}
+.amber,[role=alert]{color:#ffbc75}
+svg{width:100%;display:block}
+table{width:100%;border-collapse:collapse;text-align:right}
+td,th{padding:7px 9px;border-bottom:1px solid #29424d;white-space:nowrap}
+th{color:#a6c4ce;font-weight:400}
+.scroll{overflow:auto}
+small{display:block;color:#b1c4cc;margin:20px 0}
+@media(max-width:600px){body{padding:14px}section{padding:10px}button,select{padding:7px}td,th{padding:6px}output{font-size:16px}}
+</style>
+<nav><b>0804 / DISPLAY BUS</b><a href="index.html">返回主实验 ↗</a></nav>
+<h1>ADC0804 双位 BCD 显示与进位</h1>
+<p>从码值 50 开始，看看 0.9804 V 怎样显示成 0.9 或 1.0，再观察两组输出线的变化。</p>
+<style>#digits{font:bold 58px Consolas,monospace;color:#7aecd1;letter-spacing:3px}#code{width:100%;accent-color:#7aecd1}#signals td,#signals th{text-align:center}#signals td{font-size:19px}#signals small{margin:2px;font-size:13px}</style>
+<div class="bar"><button id="prev">− 1</button><output id="num"></output><button id="next">＋ 1</button><button id="carry">进位样例</button><button id="full">满量程</button></div>
+<input type="range" id="code" min="0" max="255" value="50" aria-label="八位码">
+<div class="bar"><label>换算 <select id="base"><option value="255">端点 / 255</option><option value="256">码中心 / 256</option></select></label><button id="floor">截断</button><button id="round">四舍五入</button></div>
+<section><output id="calc"></output><div id="digits"></div>
+<table id="signals"><thead><tr><th>权重</th><th>8</th><th>4</th><th>2</th><th>1</th></tr></thead><tbody id="buses"></tbody></table><p id="compare" style="margin-top:14px"></p></section><small>示例假定已获得完整 8 位码，固定跨度 5 V。A 为个位，B 为十分位。CH 标号为课程夹具通道。端点映射复现课程的显示算法，码中心映射用于对照。此处不推断原机台返回的位宽。</small>
+<script src="bcdout.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let rounded=false;
+function update(){
+ const k=Number($('code').value),d=Number($('base').value);
+ const a=driveBCD(k,d,false),b=driveBCD(k,d,true),r=rounded?b:a;
+ $('num').textContent='码值 '+k+' / 255';
+ $('prev').disabled=k===0;$('next').disabled=k===255;
+ $('floor').setAttribute('aria-pressed',!rounded);$('round').setAttribute('aria-pressed',rounded);
+ $('calc').textContent=k+' × 5 ÷ '+d+' ≈ '+(k*5/d).toFixed(4)+' V';
+ $('digits').textContent=r.display+' V';
+ $('buses').innerHTML=[r.a,r.b].map((bits,i)=>'<tr><th>'+(i?'B':'A')+'</th>'+Array.from(bits,(v,j)=>'<td class="'+(v==='1'?'mint':'')+'">'+v+'<small>CH'+(12+4*i-j)+'</small></td>').join('')+'</tr>').join('');
+ $('compare').textContent='截断 '+a.display+' V　四舍五入 '+b.display+' V。'+(a.a!==b.a?'十分位进位，个位也发生变化。':a.b!==b.b?'只有十分位变化。':'两种显示相同。');
+}
+$('prev').onclick=()=>{$('code').stepDown();update()};
+$('next').onclick=()=>{$('code').stepUp();update()};
+$('carry').onclick=()=>{$('code').value=50;$('base').value=255;update()};
+$('full').onclick=()=>{$('code').value=255;update()};
+$('round').onclick=()=>{rounded=true;update()};
+$('floor').onclick=()=>{rounded=false;update()};
+$('base').onchange=$('code').oninput=update;update();
+</script>
+</html>
